@@ -1,0 +1,135 @@
+{{/* Renders a score.Scorecard in the "statistics paper" style. Styles live in index.html. */}}
+{{if eq .N 0}}
+  <div class="err">{{.Verdict}}{{if gt .SkippedOpen 0}} ({{.SkippedOpen}} position(s) still open / unresolved.){{end}}</div>
+{{else}}
+
+<section class="sec">
+  <div class="secnum">§1 · Result</div>
+  <div class="result-grid">
+    <div>
+      <div class="bignum {{if ge .ForecasterScore 50}}{{else}}neg{{end}}">{{.ForecasterScore}}<span class="den"> / 100</span></div>
+      <div class="bigcap">Forecaster Score&nbsp;<details class="fn"><summary>?</summary><span class="pop"><b>Forecaster Score.</b> Your edge — how often outcomes beat the price you paid \((o-p)\) — weighted by \(\sqrt{\text{capital}}\) so bigger bets count more without one bet dominating, then discounted when your record rests on only a few bets. <b>50</b> = you priced things fairly; above = genuine foresight; below = overpaying.</span></details></div>
+    </div>
+    <p class="remark"><em class="lead">Remark.</em> {{.Verdict}}</p>
+  </div>
+
+  <table class="bt">
+    <thead><tr><th>Quantity</th><th>Value</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><span class="qty">Accuracy</span> — win rate <details class="fn"><summary>?</summary><span class="pop">Of positions held to resolution, the share whose side won. Intuitive, but blind to the <b>price</b> paid: a 95¢ favourite and a 5¢ longshot count equally.</span></details></td>
+        <td class="figure">{{pct .Accuracy}} <span class="sub">({{.Wins}}/{{.N}})</span></td>
+      </tr>
+      <tr>
+        <td><span class="qty">Brier score</span>, \(B\) <details class="fn"><summary>?</summary><span class="pop"><b>How honest your prices were.</b> Mean of \((p-o)^2\) with \(p\) the price paid, \(o\) the outcome. 0 perfect, 0.25 = always saying 50%. Cheap losses barely register; confident-and-wrong is punished hardest.</span></details></td>
+        <td class="figure">{{f4 .Brier}} <span class="sub">(0 ideal · 0.25 chance)</span></td>
+      </tr>
+      <tr>
+        <td><span class="qty">Mean edge</span>, \(\bar e\) <details class="fn"><summary>?</summary><span class="pop"><b>The skill number.</b> Mean of \((o-p)\). Positive ⇒ your buys resolve <em>above</em> the price you paid — genuine foresight. The 95% interval shows whether it survives chance: if it spans 0, it doesn't.</span></details></td>
+        <td class="figure {{signclass .Edge}}">{{signed .Edge}} <span class="sub mut">95% CI [{{signed .EdgeCILow}}, {{signed .EdgeCIHigh}}]</span></td>
+      </tr>
+      <tr>
+        <td><span class="qty">Settled P&amp;L</span> <span class="mut">— held to resolution</span> <details class="fn"><summary>?</summary><span class="pop">Dollars realised <b>at resolution</b> on positions held to the end. Profit ≠ calibration — it's shown for contrast, and is not part of the score. For the complete picture including trades sold early, see <b>§5 · The trader</b>.</span></details></td>
+        <td class="figure {{signclass .PnL}}">{{money .PnL}}</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+{{if .Calibration}}
+<section class="sec">
+  <div class="secnum">§2 · Calibration</div>
+  <h2 class="sech">Realised win-rate vs. price paid <details class="fn"><summary>?</summary><span class="pop"><b>Are your prices truthful?</b> Each row groups bets by what you paid. The hatched bar is how often they won; the dashed line marks the average price — where a perfectly-calibrated bar would end. Bar <em>past</em> the line ⇒ underpaid (edge); bar <em>short</em> ⇒ overpaid.</span></details></h2>
+  <div class="plot">
+    {{range .Calibration}}
+    <div class="crow">
+      <div class="clabel">{{.Label}}</div>
+      <div class="cbar">
+        <div class="cfill {{if ge .WinRate .AvgPrice}}pos{{else}}neg{{end}}" style="width:{{pw .WinRate}}%"></div>
+        <div class="cmark" style="left:{{pw .AvgPrice}}%"></div>
+      </div>
+      <div class="cval">{{pct .WinRate}} won · <span class="sub">n={{.N}}</span></div>
+    </div>
+    {{end}}
+  </div>
+  <div class="legend">Dashed line = mean price paid (the calibrated win-rate). Hatching: green = won more than paid for; red = less.</div>
+</section>
+{{end}}
+
+{{if .PriceGroups}}
+<section class="sec">
+  <div class="secnum">§3 · By conviction</div>
+  <h2 class="sech">Favourites vs. longshots <details class="fn"><summary>?</summary><span class="pop">Accuracy and edge split by price tier — cheap longshots through pricey favourites. Edge \(=o-p\); positive means the tier resolves better than you paid.</span></details></h2>
+  <table class="bt">
+    <thead><tr><th>Tier</th><th>Bets</th><th>Win-rate</th><th>Edge</th></tr></thead>
+    <tbody>
+    {{range .PriceGroups}}
+      <tr><td class="qty">{{.Label}}</td><td>{{.N}}</td><td>{{pct .WinRate}}</td><td class="{{signclass .Edge}}">{{signed .Edge}}</td></tr>
+    {{end}}
+    </tbody>
+  </table>
+</section>
+{{end}}
+
+{{if .Categories}}
+<section class="sec">
+  <div class="secnum">§4 · By subject</div>
+  <h2 class="sech">Where the edge lives <details class="fn"><summary>?</summary><span class="pop">Subject inferred from each market’s title (crypto, politics, sport, culture, other). Reveals genuine specialism — but mind the <b>Bets</b> column; small samples are noise.</span></details></h2>
+  <table class="bt">
+    <thead><tr><th>Subject</th><th>Bets</th><th>Win-rate</th><th>Edge</th></tr></thead>
+    <tbody>
+    {{range .Categories}}
+      <tr><td class="qty">{{.Label}}</td><td>{{.N}}</td><td>{{pct .WinRate}}</td><td class="{{signclass .Edge}}">{{signed .Edge}}</td></tr>
+    {{end}}
+    </tbody>
+  </table>
+</section>
+{{end}}
+
+{{with .Trading}}{{if .Lines}}
+<section class="sec">
+  <div class="secnum">§5 · The trader</div>
+  <h2 class="sech">Buying <em>and</em> selling, not just holding <details class="fn"><summary>?</summary><span class="pop"><b>Beyond forecasting.</b> §1–§4 only score positions held to resolution. This counts the rest: shares <b>sold before</b> a market settled. Forecasting is calibration; this is <em>trading</em> — timing the price, not the outcome. The two skills come apart.</span></details></h2>
+  <table class="bt">
+    <thead><tr><th>Quantity</th><th>Value</th></tr></thead>
+    <tbody>
+      <tr><td class="qty">Trader profile</td><td class="figure">{{$.Persona}}</td></tr>
+      <tr><td class="qty">Total realised P&amp;L</td><td class="figure {{signclass .TotalPnL}}">{{money .TotalPnL}}</td></tr>
+      <tr><td><span class="mut">— booked by selling early</span></td><td class="figure {{signclass .RealizedPnL}}">{{money .RealizedPnL}}</td></tr>
+      <tr><td><span class="mut">— booked at resolution</span></td><td class="figure {{signclass .SettledPnL}}">{{money .SettledPnL}}</td></tr>
+      <tr><td><span class="qty">Flip win-rate</span> <details class="fn"><summary>?</summary><span class="pop">Of the tokens you sold before resolution, the share you sold for <em>more</em> than your average cost. Pure trading timing — independent of whether the market later proved you right.</span></details></td><td class="figure">{{pct .FlipWinRate}} <span class="sub">({{.FlipWins}}/{{.RoundTrips}} sold above cost)</span></td></tr>
+      <tr><td class="qty">Volume deployed</td><td class="figure">{{money .Volume}} <span class="sub">across {{.Lines}} tokens</span></td></tr>
+      <tr><td><span class="qty">Paper-hands index</span> <details class="fn"><summary>?</summary><span class="pop">Share of all bought tokens you sold back rather than holding to resolution. High = a flipper; low = a conviction holder.</span></details></td><td class="figure">{{pct .SoldFraction}} <span class="sub">of shares sold early</span></td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="sec">
+  <div class="secnum">§6 · Ledger</div>
+  <h2 class="sech">Every market token — bought, sold, claimed</h2>
+  <table class="ledger">
+    <thead><tr><th>Market</th><th class="r">Bought</th><th class="r">Sold</th><th class="r">Outcome</th><th class="r">P&amp;L</th></tr></thead>
+    <tbody>
+    {{range .Flips}}
+      <tr>
+        <td class="ttl">{{.Title}}</td>
+        <td class="r">{{cents .AvgBuy}}<span class="mut"> ×{{sharesfmt .Bought}}</span></td>
+        <td class="r">{{if gt .Sold 0.0}}{{cents .AvgSell}}<span class="mut"> ×{{sharesfmt .Sold}}</span>{{else}}<span class="mut">—</span>{{end}}</td>
+        <td class="r">{{if eq .Status "won"}}<span class="pos">won {{money .Claim}}</span>{{else if eq .Status "lost"}}<span class="neg">lost</span>{{else}}<span class="mut">{{.Status}}</span>{{end}}</td>
+        <td class="r {{signclass .TotalPnL}}">{{money .TotalPnL}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{if gt .FlipCount (len .Flips)}}<div class="legend">Showing the {{len .Flips}} biggest movers of {{.FlipCount}} tokens touched.</div>{{end}}
+</section>
+{{end}}{{end}}
+
+<div class="footnotes">
+  Drawn from <b>{{.N}}</b> resolved positions across <b>{{.Clusters}}</b> independent markets.
+  {{if .ThinSample}}<span class="tag">thin sample</span>Fewer than 30 independent markets — read as illustrative, not conclusive. {{end}}
+  {{if .Truncated}}<span class="tag">history capped</span>This wallet exceeds the API’s pagination limit; figures reflect its most recent history. {{end}}
+  {{if gt .SkippedOpen 0}}{{.SkippedOpen}} position(s) still open. {{end}}
+  {{if gt .SkippedAmbiguous 0}}{{.SkippedAmbiguous}} excluded for ambiguous resolution. {{end}}
+</div>
+{{end}}

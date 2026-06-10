@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Forecaster Score — a calibration assay of prediction-market wallets</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+
+<script src="https://unpkg.com/htmx.org@1.9.12"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+<style>
+  :root{
+    --paper:#f4f0e6; --paper-2:#efe9da; --ink:#1c1a16; --ink-soft:#4b463d;
+    --faint:#8a8170; --rule:#cdc3aa; --rule-ink:#1c1a16;
+    --pos:#2f6b4a; --neg:#8c2b25; --accent:#8c2b25;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0; background:var(--paper); color:var(--ink);
+    font-family:"EB Garamond",Georgia,serif; font-size:20px; line-height:1.62;
+    font-feature-settings:"onum" 1,"liga" 1; text-rendering:optimizeLegibility;
+  }
+  /* faint paper grain */
+  body::before{
+    content:""; position:fixed; inset:0; z-index:0; pointer-events:none; opacity:.06;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  .page{position:relative; z-index:1; max-width:760px; margin:0 auto; padding:64px 28px 120px;}
+
+  /* ── masthead ───────────────────────────── */
+  .dateline{font-variant:small-caps; letter-spacing:.14em; font-size:.74rem; color:var(--faint); text-align:center;}
+  h1.title{font-weight:500; font-size:3.1rem; line-height:1.02; text-align:center; margin:.18em 0 .1em; letter-spacing:.01em;}
+  .subtitle{text-align:center; font-style:italic; color:var(--ink-soft); font-size:1.18rem; margin:0;}
+  .rule-double{border:0; height:0; border-top:2.5px solid var(--rule-ink); box-shadow:0 3px 0 -2px var(--rule-ink); margin:26px 0 30px;}
+
+  .abstract{font-size:1.02rem; color:var(--ink-soft); line-height:1.7;}
+  .abstract .dropcap::first-letter{
+    initial-letter:2; -webkit-initial-letter:2;
+    font-weight:600; color:var(--ink); margin-right:.06em;
+  }
+  .katex-display{margin:1.1em 0; font-size:1.04em;}
+
+  /* ── form ───────────────────────────────── */
+  form.assay{display:flex; align-items:baseline; gap:.5ch; margin:30px 0 6px; flex-wrap:wrap;}
+  form.assay label{font-style:italic; color:var(--ink-soft); white-space:nowrap;}
+  form.assay input{
+    flex:1; min-width:230px; border:0; border-bottom:1.5px solid var(--ink);
+    background:transparent; color:var(--ink); font-family:"Courier Prime",monospace;
+    font-size:.92rem; padding:4px 2px; outline:none;
+  }
+  form.assay input::placeholder{color:var(--faint); font-style:normal;}
+  form.assay input:focus{border-bottom-color:var(--accent);}
+  form.assay button{
+    border:1.5px solid var(--ink); background:var(--ink); color:var(--paper);
+    font-family:"EB Garamond",serif; font-variant:small-caps; letter-spacing:.1em;
+    font-size:.92rem; padding:6px 18px; cursor:pointer; transition:.15s;
+  }
+  form.assay button:hover{background:var(--paper); color:var(--ink);}
+  .hint{font-size:.82rem; color:var(--faint); font-style:italic; margin-top:2px;}
+  .htmx-indicator{display:none; font-style:italic; color:var(--ink-soft); margin-top:18px;}
+  .htmx-request .htmx-indicator{display:block;}
+  .htmx-request button{opacity:.45; pointer-events:none;}
+
+  /* ── result sections ────────────────────── */
+  #result{margin-top:8px;}
+  section.sec{margin-top:44px; animation:rise .55s cubic-bezier(.2,.7,.2,1) both;}
+  section.sec:nth-of-type(2){animation-delay:.06s}
+  section.sec:nth-of-type(3){animation-delay:.12s}
+  section.sec:nth-of-type(4){animation-delay:.18s}
+  section.sec:nth-of-type(5){animation-delay:.24s}
+  section.sec:nth-of-type(6){animation-delay:.30s}
+  @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  @media (prefers-reduced-motion:reduce){section.sec{animation:none}}
+
+  .secnum{font-variant:small-caps; letter-spacing:.13em; font-size:.74rem; color:var(--accent);}
+  h2.sech{font-weight:500; font-size:1.34rem; margin:.1em 0 .5em; display:flex; align-items:baseline; gap:.4ch;}
+
+  /* result hero */
+  .result-grid{display:flex; align-items:flex-start; gap:30px;}
+  .bignum{font-size:6.4rem; line-height:.9; font-weight:500; font-feature-settings:"lnum" 1; letter-spacing:-.02em;}
+  .bignum .den{font-size:1.4rem; color:var(--faint);}
+  .bigcap{font-variant:small-caps; letter-spacing:.1em; font-size:.76rem; color:var(--faint); margin-top:6px;}
+  .remark{font-size:1.06rem; line-height:1.55; margin:0;}
+  .remark em.lead{font-style:italic; color:var(--accent);}
+
+  /* definitions / value table — booktabs */
+  table.bt{border-collapse:collapse; width:100%; font-feature-settings:"lnum" 1,"tnum" 1; margin-top:4px;}
+  table.bt th,table.bt td{padding:7px 12px; text-align:right;}
+  table.bt th:first-child,table.bt td:first-child{text-align:left;}
+  table.bt thead th{font-weight:500; font-variant:small-caps; letter-spacing:.07em; font-size:.82rem; color:var(--ink-soft); border-bottom:1px solid var(--rule-ink);}
+  table.bt thead{border-top:2px solid var(--rule-ink);}
+  table.bt tbody tr td{border-bottom:1px solid var(--rule);}
+  table.bt tbody tr:last-child td{border-bottom:2px solid var(--rule-ink);}
+  table.bt .qty{font-style:italic;}
+  td.figure{font-size:1.05rem;}
+  .sub{color:var(--faint); font-size:.82rem;}
+  .pos{color:var(--pos)} .neg{color:var(--neg)} .mut{color:var(--faint)}
+
+  /* calibration plot */
+  .plot{margin-top:8px;}
+  .crow{display:grid; grid-template-columns:74px 1fr 116px; align-items:center; gap:12px; margin:9px 0; font-size:.9rem;}
+  .clabel{color:var(--ink-soft); font-feature-settings:"tnum" 1; text-align:right; font-style:italic;}
+  .cbar{position:relative; height:16px; border-bottom:1px solid var(--rule-ink);}
+  .cfill{position:absolute; left:0; bottom:0; top:2px; opacity:.9;}
+  .cfill.pos{background:repeating-linear-gradient(45deg,var(--pos),var(--pos) 3px,transparent 3px,transparent 5px); border-right:1.5px solid var(--pos);}
+  .cfill.neg{background:repeating-linear-gradient(45deg,var(--neg),var(--neg) 3px,transparent 3px,transparent 5px); border-right:1.5px solid var(--neg);}
+  .cmark{position:absolute; top:-3px; bottom:-1px; width:0; border-left:1.5px dashed var(--ink); }
+  .cval{font-feature-settings:"tnum" 1; color:var(--ink-soft);}
+  .legend{font-style:italic; font-size:.8rem; color:var(--faint); margin-top:10px;}
+
+  /* footnote-style explainers */
+  details.fn{display:inline-block; position:relative;}
+  details.fn summary{
+    list-style:none; cursor:pointer; font-style:normal; color:var(--accent);
+    display:inline-block; position:relative; top:-.42em; font-size:.62em; line-height:1;
+    padding:0 .15em; user-select:none;
+  }
+  details.fn summary::-webkit-details-marker{display:none}
+  details.fn summary::marker{content:""}
+  details.fn summary::before{content:"["} details.fn summary::after{content:"]"}
+  details.fn[open] summary{color:var(--ink); background:var(--paper-2);}
+  .pop{
+    position:absolute; z-index:30; top:1.7em; left:0; width:264px;
+    background:var(--paper); border:1px solid var(--rule-ink); border-radius:2px;
+    padding:12px 14px 13px; font-size:.84rem; line-height:1.5; color:var(--ink-soft);
+    font-style:normal; box-shadow:5px 6px 0 -1px rgba(28,26,22,.14);
+  }
+  .pop::before{content:"Note — "; font-variant:small-caps; letter-spacing:.06em; color:var(--accent);}
+  .pop b{color:var(--ink); font-weight:600;}
+
+  /* ledger */
+  table.ledger{border-collapse:collapse; width:100%; font-size:.9rem; margin-top:6px; font-feature-settings:"lnum" 1,"tnum" 1;}
+  table.ledger thead{border-top:2px solid var(--rule-ink);}
+  table.ledger thead th{font-weight:500; font-variant:small-caps; letter-spacing:.06em; font-size:.78rem; color:var(--ink-soft); border-bottom:1px solid var(--rule-ink); padding:6px 10px;}
+  table.ledger th.r,table.ledger td.r{text-align:right;}
+  table.ledger tbody td{padding:6px 10px; border-bottom:1px solid var(--rule); vertical-align:top;}
+  table.ledger tbody tr:last-child td{border-bottom:2px solid var(--rule-ink);}
+  table.ledger .ttl{max-width:380px;}
+
+  .footnotes{margin-top:40px; padding-top:14px; border-top:1px solid var(--rule); font-size:.86rem; color:var(--faint); font-style:italic; line-height:1.6;}
+  .tag{font-style:normal; font-variant:small-caps; letter-spacing:.06em; font-size:.74rem; border:1px solid var(--accent); color:var(--accent); padding:1px 7px; border-radius:2px; margin-right:6px;}
+  .err{border:1px solid var(--neg); background:var(--paper-2); color:var(--neg); padding:16px 18px; margin-top:24px; font-style:italic;}
+  .colophon{text-align:center; font-variant:small-caps; letter-spacing:.14em; font-size:.7rem; color:var(--faint); margin-top:80px;}
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header>
+    <div class="dateline"><a href="/" style="color:var(--accent);text-decoration:none">← the score</a> &nbsp;·&nbsp; On-chain Forecast Evaluation · Vol. I</div>
+    <h1 class="title">The Forecaster Score</h1>
+    <p class="subtitle">A calibration assay of prediction-market wallets</p>
+    <hr class="rule-double">
+  </header>
+
+  <p class="abstract dropcap">
+    Profit tells you whether a trader was lucky or rich. It does not tell you whether they
+    were <em>right</em>. We take a Polymarket wallet, read every trade it ever made, and look up
+    how those markets actually resolved. Treating the price \(p\) paid for an outcome as an
+    implied forecast and the realised result as \(o\in\{0,1\}\), we score it by the Brier rule
+    \[ B \;=\; \tfrac{1}{N}\sum_{i=1}^{N}\bigl(p_i-o_i\bigr)^2, \]
+    alongside the mean edge \(\bar e=\tfrac1N\sum(o_i-p_i)\) and a calibration curve. The result
+    is a verdict on probabilistic skill — not on bankroll.
+  </p>
+
+  <form class="assay" hx-get="/score" hx-target="#result" hx-swap="innerHTML" hx-indicator="#loading">
+    <label>Evaluate wallet</label>
+    <input type="text" name="wallet" placeholder="0x… address" value="{{.Wallet}}" autocomplete="off" spellcheck="false" required>
+    <button type="submit">Compute</button>
+  </form>
+  <div class="hint">Free, public on-chain data — no login. Bring your own wallet; losses are instructive.</div>
+  <div id="loading" class="htmx-indicator">Typesetting results — reading the chain…</div>
+
+  <div id="result">{{if .Card}}{{template "scorecard.html" .Card}}{{end}}</div>
+
+  <div class="colophon">⁂ &nbsp; set in EB Garamond &amp; Computer Modern &nbsp; ⁂</div>
+</div>
+
+<script>
+  function typeset(el){
+    if (!window.renderMathInElement) return;
+    renderMathInElement(el, {
+      delimiters:[{left:"\\[",right:"\\]",display:true},{left:"\\(",right:"\\)",display:false}],
+      throwOnError:false
+    });
+  }
+  document.addEventListener("DOMContentLoaded", function(){ typeset(document.body); });
+  document.body.addEventListener("htmx:afterSwap", function(e){ typeset(e.target); });
+</script>
+</body>
+</html>

@@ -1,0 +1,55 @@
+{{/* Slick black/silver share card. Styles + capture JS live in arcade.html. */}}
+{{if eq .N 0}}
+  <div class="err">No resolved bets held to the end yet — nothing to score. Come back once some markets settle.{{if gt .SkippedOpen 0}} ({{.SkippedOpen}} still open.){{end}}</div>
+{{else}}
+<div class="result">
+
+  <div id="sharecard" class="card">
+    <span class="sweep"></span>
+
+    <div class="ctop">
+      <span class="wm"><b>FORECASTER</b> SCORE</span>
+      <span class="addr">{{short .Wallet}}</span>
+    </div>
+
+    <div class="chero">
+      <div class="cscore">
+        <span class="score-num" data-score="{{.ForecasterScore}}">{{.ForecasterScore}}</span>
+        <span class="sdenom">/100</span>
+      </div>
+      <div class="cmeta">
+        <span class="chip tier">{{tier .ForecasterScore}}</span>
+        <span class="chip arche">{{.Persona}}</span>
+      </div>
+    </div>
+
+    <div class="meter"><span style="width:{{.ForecasterScore}}%"></span></div>
+
+    <div class="cstats">
+      <div><b>{{pct .Accuracy}}</b><i>Accuracy</i></div>
+      <div><b class="{{signclass .Edge}}">{{signed .Edge}}</b><i>Edge</i></div>
+      <div><b>{{if .Trading.RoundTrips}}{{pct .Trading.FlipWinRate}}{{else}}—{{end}}</b><i>Flip win</i></div>
+      <div><b>{{.N}}</b><i>Resolved</i></div>
+    </div>
+
+    <div class="lines">
+      {{if .BestCall}}<div class="ln"><span class="mk up">▲</span><span class="lab">Best</span><span class="val">{{.BestCall.Title}} <em>· {{signed .BestCall.Edge}}</em></span></div>{{end}}
+      {{if .BadBeat}}<div class="ln"><span class="mk dn">▼</span><span class="lab">Beat</span><span class="val">{{.BadBeat.Title}} <em>· paid {{cents .BadBeat.AvgPrice}}, lost</em></span></div>{{end}}
+    </div>
+
+    <div class="card-foot">
+      <span>forecaster.score</span>
+      <span class="by">by <b>@justigor</b></span>
+    </div>
+  </div>
+
+  <p class="verdict-line">{{.Verdict}}</p>
+
+  <div class="actions">
+    <button class="btn primary" onclick="copyCard()">⧉ Copy card</button>
+    <button class="btn" onclick="downloadCard()">↓ PNG</button>
+    <a class="btn" href="/report?wallet={{.Wallet}}">Full report →</a>
+  </div>
+  <a class="replay" href="/">↺ score another wallet</a>
+</div>
+{{end}}
