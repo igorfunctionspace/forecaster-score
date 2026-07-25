@@ -64,14 +64,12 @@ func (a *app) score(wallet string) (score.Scorecard, error) {
 	if err != nil {
 		return score.Scorecard{}, err
 	}
-	positions := score.Reconstruct(trades)
-
 	// Collect condition IDs we don't already have resolutions cached for.
 	a.mu.Lock()
 	var miss []string
-	for _, p := range positions {
-		if _, ok := a.resCache[p.ConditionID]; !ok {
-			miss = append(miss, p.ConditionID)
+	for _, t := range trades {
+		if _, ok := a.resCache[t.ConditionID]; !ok {
+			miss = append(miss, t.ConditionID)
 		}
 	}
 	a.mu.Unlock()
@@ -89,15 +87,15 @@ func (a *app) score(wallet string) (score.Scorecard, error) {
 	}
 
 	a.mu.Lock()
-	resolutions := make(map[string]polymarket.Resolution, len(positions))
-	for _, p := range positions {
-		if r, ok := a.resCache[p.ConditionID]; ok {
-			resolutions[p.ConditionID] = r
+	resolutions := make(map[string]polymarket.Resolution, len(trades))
+	for _, t := range trades {
+		if r, ok := a.resCache[t.ConditionID]; ok {
+			resolutions[t.ConditionID] = r
 		}
 	}
 	a.mu.Unlock()
 
-	card := score.Build(wallet, positions, resolutions)
+	card := score.Build(wallet, trades, resolutions)
 	card.Truncated = truncated
 	return card, nil
 }
@@ -178,20 +176,38 @@ func dedupe(in []string) []string {
 // printCard renders a scorecard to stdout for CLI use.
 func printCard(c score.Scorecard) {
 	fmt.Printf("\nForecaster Score for %s\n", c.Wallet)
-	fmt.Println(strings.Repeat("-", 60))
-	if c.N == 0 {
+	fmt.Println(strings.Repeat("-", 68))
+	if c.Total.Lots == 0 {
 		fmt.Println(c.Verdict)
 		fmt.Printf("(%d open, %d ambiguous)\n", c.SkippedOpen, c.SkippedAmbiguous)
 		return
 	}
-	fmt.Printf("Forecaster Score : %d / 100\n", c.ForecasterScore)
+
+	fmt.Printf("%-14s %5s  %9s  %7s  %7s  %11s\n", "", "SCORE", "WGT EDGE", "EFF N", "LOTS", "P&L")
+	row := func(label string, e score.EdgeStats) {
+		fmt.Printf("%-14s %5d  %+9.4f  %7.1f  %7d  %11s\n",
+			label, e.Score, e.WeightedEdge, e.EffN, e.Lots, money(e.PnL))
+	}
+	row("Total edge", c.Total)
+	row("  Outcome", c.Outcome)
+	row("  Market", c.Market)
+	fmt.Println()
+	if c.ResolvedSells > 0 {
+		fmt.Printf("Vindication      : %.0f%%  (%d/%d sold positions the world later agreed with)\n",
+			c.VindicationRate()*100, c.VindicatedSells, c.ResolvedSells)
+	}
+	if c.N == 0 {
+		fmt.Println("No markets resolved yet — calibration unavailable.")
+		fmt.Printf("\n%s\n", c.Verdict)
+		return
+	}
 	fmt.Printf("Accuracy         : %.1f%%  (%d/%d won)\n", c.Accuracy*100, c.Wins, c.N)
 	fmt.Printf("Brier            : %.4f   (0 perfect, 0.25 coin-flip)\n", c.Brier)
 	fmt.Printf("Edge / share     : %+.4f   (95%% CI %+.4f .. %+.4f)\n", c.Edge, c.EdgeCILow, c.EdgeCIHigh)
-	fmt.Printf("Realized PnL     : $%.2f  (context only)\n", c.PnL)
-	fmt.Printf("Sample           : %d positions across %d markets%s\n", c.N, c.Clusters,
+	fmt.Printf("Sample           : %d tokens across %d markets%s\n", c.N, c.Clusters,
 		map[bool]string{true: "  [THIN SAMPLE]", false: ""}[c.ThinSample])
-	fmt.Printf("Skipped          : %d open, %d ambiguous\n", c.SkippedOpen, c.SkippedAmbiguous)
+	fmt.Printf("Skipped          : %d open, %d ambiguous, %d without cost basis\n",
+		c.SkippedOpen, c.SkippedAmbiguous, c.UnbasisedSells)
 	if c.Truncated {
 		fmt.Printf("NOTE             : heavy trader — history capped by API, score is approximate\n")
 	}
@@ -211,6 +227,14 @@ func printCard(c score.Scorecard) {
 			fmt.Printf("  %+.3f  paid %4.1f¢  %s  %s\n", p.Edge, p.AvgPrice*100, wl(p.Outcome), trunc(p.Title, 50))
 		}
 	}
+}
+
+// money formats a signed dollar amount for the CLI table.
+func money(f float64) string {
+	if f < 0 {
+		return fmt.Sprintf("-$%.2f", -f)
+	}
+	return fmt.Sprintf("$%.2f", f)
 }
 
 func wl(o int) string {

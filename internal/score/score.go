@@ -87,22 +87,42 @@ type ScoredPosition struct {
 }
 
 // Scorecard is the full result for a wallet.
+//
+// It answers two different questions, and keeps them apart:
+//
+//   - Did you capture value? Total/Outcome/Market grade every parcel of shares
+//     by what it exited at, whether that exit was a sale or a resolution.
+//   - Were your beliefs true? N, Accuracy, Brier, Edge and the breakdowns grade
+//     every token bought in a market that resolved, against what happened —
+//     including tokens sold long before settlement.
 type Scorecard struct {
-	Wallet           string
-	N                int     // resolved positions scored
-	Clusters         int     // distinct events (correlated-bet adjusted N)
-	Wins             int
-	Accuracy         float64
-	Brier            float64
-	Edge             float64
-	EdgeCILow        float64
-	EdgeCIHigh       float64
-	ForecasterScore  int // 0..100, derived from Brier
-	PnL              float64
+	Wallet string
+
+	// The headline, and its two components.
+	Total   EdgeStats // every exit — this is the Forecaster Score
+	Outcome EdgeStats // exits at resolution: you beat the world
+	Market  EdgeStats // exits by selling: you beat the price
+
+	ForecasterScore int // = Total.Score, kept flat for the share cards
+
+	// The belief view: every token bought in a market that resolved.
+	N          int // tokens graded
+	Clusters   int // distinct events (correlated-bet adjusted N)
+	Wins       int
+	Accuracy   float64
+	Brier      float64
+	Edge       float64
+	EdgeCILow  float64
+	EdgeCIHigh float64
+
+	PnL              float64 // total realised P&L across all exits (= Total.PnL)
 	ThinSample       bool
 	Truncated        bool // wallet exceeded the API history cap; score is approximate
-	SkippedOpen      int  // positions in markets not yet resolved
-	SkippedAmbiguous int // resolved 50/50 or unclear
+	SkippedOpen      int  // tokens still held in markets not yet resolved
+	SkippedAmbiguous int  // held through a resolution that was 50/50 or unclear
+	UnbasisedSells   int  // sells with no matching buy — no cost basis to score
+	ResolvedSells    int  // sold lots whose market has since resolved
+	VindicatedSells  int  // ...of which the side held went on to win
 	Verdict          string
 	Positions        []ScoredPosition // worst-to-best by edge
 
@@ -110,43 +130,51 @@ type Scorecard struct {
 	PriceGroups []Group  // longshot / middle / favorite
 	Categories  []Group  // by topic (sports, crypto, ...)
 
-	// gamified highlights for the score-reveal page
-	SmartTrades int             // wins on cheap (<50¢) bets — backed an underdog and nailed it
-	BestCall    *ScoredPosition // highest-edge position
-	BadBeat     *ScoredPosition // priciest position that still lost (the "sure thing" that wasn't)
+	// highlights for the share cards
+	BestCall *ScoredPosition // highest-edge position
+	BadBeat  *ScoredPosition // priciest position that still lost (the "sure thing" that wasn't)
 
-	Trading Trading // the "trader" lens — buying AND selling, not just holding to resolution
+	Trading Trading // the "trader" lens — per-token buying, selling and claiming
 	Persona string  // behavioural archetype from trade patterns (Market Maker, Longshot Merchant, …)
+}
+
+// VindicationRate is the share of profitable-market exits the world later agreed
+// with — the honest counterweight to counting sales as skill.
+func (s Scorecard) VindicationRate() float64 {
+	if s.ResolvedSells == 0 {
+		return 0
+	}
+	return float64(s.VindicatedSells) / float64(s.ResolvedSells)
 }
 
 // Flip is one market token's full lifecycle: what was bought, sold, held, claimed.
 type Flip struct {
-	Title      string
-	AvgBuy     float64
-	AvgSell    float64 // 0 if nothing sold
-	Bought     float64 // shares
-	Sold       float64 // shares
-	Held       float64 // shares held to resolution
-	Status     string  // "flipped" | "won" | "lost" | "open" | "mixed"
-	Claim      float64 // $ redeemed at resolution (held winners)
-	TradePnL   float64 // realised by selling before resolution
-	SettlePnL  float64 // realised at resolution on the held portion
-	TotalPnL   float64
+	Title     string
+	AvgBuy    float64
+	AvgSell   float64 // 0 if nothing sold
+	Bought    float64 // shares
+	Sold      float64 // shares
+	Held      float64 // shares held to resolution
+	Status    string  // "flipped" | "won" | "lost" | "open" | "mixed"
+	Claim     float64 // $ redeemed at resolution (held winners)
+	TradePnL  float64 // realised by selling before resolution
+	SettlePnL float64 // realised at resolution on the held portion
+	TotalPnL  float64
 }
 
 // Trading summarises the wallet as a trader (round-trips), not just a forecaster.
 type Trading struct {
-	RealizedPnL float64 // booked by selling before resolution
-	SettledPnL  float64 // booked at resolution on held positions
-	TotalPnL    float64 // RealizedPnL + SettledPnL
-	Volume      float64 // total USDC put to work (buys)
-	Lines       int     // distinct market tokens touched
-	RoundTrips  int     // tokens where some was sold before resolution
-	FlipWins    int     // round-trips sold above average cost
-	FlipWinRate float64
+	RealizedPnL  float64 // booked by selling before resolution
+	SettledPnL   float64 // booked at resolution on held positions
+	TotalPnL     float64 // RealizedPnL + SettledPnL
+	Volume       float64 // total USDC put to work (buys)
+	Lines        int     // distinct market tokens touched
+	RoundTrips   int     // tokens where some was sold before resolution
+	FlipWins     int     // round-trips sold above average cost
+	FlipWinRate  float64
 	SoldFraction float64 // shares sold / shares bought — paper-hands index
-	Flips       []Flip  // ledger, biggest movers first
-	FlipCount   int      // total ledger rows (Flips may be capped for display)
+	Flips        []Flip  // ledger, biggest movers first
+	FlipCount    int     // total ledger rows (Flips may be capped for display)
 }
 
 // Bucket is one price band of the calibration chart.
@@ -165,25 +193,44 @@ type Group struct {
 	Edge    float64
 }
 
-// Build scores reconstructed positions against resolutions.
-func Build(wallet string, positions []Position, resolutions map[string]polymarket.Resolution) Scorecard {
+// Build scores a wallet's trade history against market resolutions.
+func Build(wallet string, trades []polymarket.Trade, resolutions map[string]polymarket.Resolution) Scorecard {
 	sc := Scorecard{Wallet: wallet}
+	positions := Reconstruct(trades)
+
+	// ── the score: every parcel of shares, graded by what it exited at ──
+	lots, ls := buildLots(trades, resolutions)
+	sc.SkippedOpen = ls.SkippedOpen
+	sc.SkippedAmbiguous = ls.SkippedAmbiguous
+	sc.UnbasisedSells = ls.UnbasisedSells
+	sc.ResolvedSells = ls.ResolvedSells
+	sc.VindicatedSells = ls.VindicatedSells
+
+	sc.Total = edgeStats(lots)
+	sc.Outcome = edgeStats(filterLots(lots, LotResolved))
+	sc.Market = edgeStats(filterLots(lots, LotSold))
+	sc.ForecasterScore = sc.Total.Score
+	sc.PnL = sc.Total.PnL
+
+	if len(lots) == 0 {
+		sc.Verdict = "Nothing has settled or been sold yet — no exits to score."
+		return sc
+	}
+
+	// ── the belief view: every token bought in a market that resolved, graded
+	// against what happened. Includes tokens sold before settlement, so the
+	// wallet can't quietly drop the forecasts it would rather not have marked.
 	clusters := make(map[string]struct{})
-	var sumBrier, sumEdge, sumPnL float64
+	var sumBrier, sumEdge float64
 	var edges []float64
 
 	for _, p := range positions {
-		if p.NetShares < dustShares {
-			continue // exited before resolution: no outcome to score against
+		if p.BoughtShares <= 0 {
+			continue // acquired by split/transfer — no entry price to score
 		}
 		res, ok := resolutions[p.ConditionID]
-		if !ok || !res.Resolved {
-			sc.SkippedOpen++
-			continue
-		}
-		if res.WinningIndex < 0 {
-			sc.SkippedAmbiguous++
-			continue
+		if !ok || !res.Resolved || res.WinningIndex < 0 {
+			continue // still open or ambiguous; counted by buildLots
 		}
 		o := 0
 		if res.WinningIndex == p.OutcomeIndex {
@@ -191,13 +238,13 @@ func Build(wallet string, positions []Position, resolutions map[string]polymarke
 		}
 		brier := (p.AvgPrice - float64(o)) * (p.AvgPrice - float64(o))
 		edge := float64(o) - p.AvgPrice
-		pnl := p.NetShares*float64(o) + p.SoldUSDC - p.BoughtUSDC
+		held := math.Max(p.NetShares, 0)
+		pnl := held*float64(o) + p.SoldUSDC - p.BoughtUSDC
 
 		sc.N++
 		sc.Wins += o
 		sumBrier += brier
 		sumEdge += edge
-		sumPnL += pnl
 		edges = append(edges, edge)
 
 		cl := p.EventSlug
@@ -212,59 +259,50 @@ func Build(wallet string, positions []Position, resolutions map[string]polymarke
 		})
 	}
 
-	if sc.N == 0 {
-		sc.Verdict = "No resolved positions held to resolution yet — nothing to score."
-		return sc
-	}
+	if sc.N > 0 {
+		sc.Clusters = len(clusters)
+		sc.Accuracy = float64(sc.Wins) / float64(sc.N)
+		sc.Brier = sumBrier / float64(sc.N)
+		sc.Edge = sumEdge / float64(sc.N)
+		sc.ThinSample = sc.Clusters < thinSampleClusters
 
-	sc.Clusters = len(clusters)
-	sc.Accuracy = float64(sc.Wins) / float64(sc.N)
-	sc.Brier = sumBrier / float64(sc.N)
-	sc.Edge = sumEdge / float64(sc.N)
-	sc.PnL = sumPnL
-	sc.ThinSample = sc.Clusters < thinSampleClusters
+		// 95% normal-approx confidence interval on mean edge.
+		sc.EdgeCILow, sc.EdgeCIHigh = meanCI(edges, sc.Edge)
 
-	// 95% normal-approx confidence interval on mean edge.
-	lo, hi := meanCI(edges, sc.Edge)
-	sc.EdgeCILow, sc.EdgeCIHigh = lo, hi
+		sc.Calibration = calibration(sc.Positions)
+		sc.PriceGroups = priceGroups(sc.Positions)
+		sc.Categories = categories(sc.Positions)
 
-	sc.ForecasterScore = skillScore(sc.Positions)
-
-	sc.Verdict = verdict(sc)
-
-	sc.Calibration = calibration(sc.Positions)
-	sc.PriceGroups = priceGroups(sc.Positions)
-	sc.Categories = categories(sc.Positions)
-
-	// gamified highlights (compute before the sort; copy out so they stay valid)
-	var best, bad *ScoredPosition
-	for i := range sc.Positions {
-		p := &sc.Positions[i]
-		if p.Outcome == 1 && p.AvgPrice < 0.50 {
-			sc.SmartTrades++
+		// highlights (compute before the sort; copy out so they stay valid)
+		var best, bad *ScoredPosition
+		for i := range sc.Positions {
+			p := &sc.Positions[i]
+			if best == nil || p.Edge > best.Edge {
+				best = p
+			}
+			if p.Outcome == 0 && (bad == nil || p.AvgPrice > bad.AvgPrice) {
+				bad = p
+			}
 		}
-		if best == nil || p.Edge > best.Edge {
-			best = p
+		if best != nil {
+			b := *best
+			sc.BestCall = &b
 		}
-		if p.Outcome == 0 && (bad == nil || p.AvgPrice > bad.AvgPrice) {
-			bad = p
+		if bad != nil {
+			b := *bad
+			sc.BadBeat = &b
 		}
-	}
-	if best != nil {
-		b := *best
-		sc.BestCall = &b
-	}
-	if bad != nil {
-		b := *bad
-		sc.BadBeat = &b
+
+		sort.Slice(sc.Positions, func(i, j int) bool {
+			return sc.Positions[i].Edge < sc.Positions[j].Edge
+		})
+	} else {
+		sc.ThinSample = true
 	}
 
 	sc.Trading = buildTrading(positions, resolutions)
 	sc.Persona = classifyPersona(positions, sc.Trading)
-
-	sort.Slice(sc.Positions, func(i, j int) bool {
-		return sc.Positions[i].Edge < sc.Positions[j].Edge
-	})
+	sc.Verdict = verdict(sc)
 	return sc
 }
 
@@ -549,44 +587,37 @@ func meanCI(xs []float64, mean float64) (lo, hi float64) {
 	return mean - margin, mean + margin
 }
 
-// skillScore is the headline 0–100 grade. It is the wallet's edge (outcome −
-// price = did your picks beat the odds you took), weighted by √capital so bigger
-// bets count more but no single bet dominates, then shrunk by the *effective*
-// number of bets so a record resting on a few positions is pulled toward 50.
-// 50 = you priced things fairly (no edge); above = foresight; below = overpaying.
-func skillScore(ps []ScoredPosition) int {
-	const shrinkK = 25.0  // bets needed before the score is trusted at ~half strength
-	const spread = 250.0  // maps edge → 0–100 (±0.20 edge ≈ full range from 50)
-	var sumW, sumWE, sumW2 float64
-	for _, p := range ps {
-		capital := p.NetShares * p.AvgPrice // $ riding on the held position
-		if capital <= 0 {
-			continue
-		}
-		w := math.Sqrt(capital) // diminishing weight: a $100 bet ≈ 10× a $1 bet
-		sumW += w
-		sumWE += w * p.Edge
-		sumW2 += w * w
-	}
-	if sumW == 0 {
-		return 50
-	}
-	edgeW := sumWE / sumW            // √capital-weighted edge
-	effN := sumW * sumW / sumW2      // Kish effective sample size
-	edgeAdj := edgeW * effN / (effN + shrinkK)
-	return clamp(int(math.Round(50+spread*edgeAdj)), 0, 100)
-}
-
+// verdict reads the two components rather than the headline, because the
+// interesting thing about a wallet is usually which of the two skills it has.
+// Being right about the world and being early to the price come apart.
 func verdict(sc Scorecard) string {
+	outcome, market := sc.Outcome.Score >= 50, sc.Market.Score >= 50
+	hasOutcome, hasMarket := sc.Outcome.Lots > 0, sc.Market.Lots > 0
+
 	var base string
 	switch {
-	case sc.ForecasterScore >= 65:
-		base = "Sharp. The things you back resolve in your favour more often than their price implied — genuine edge."
-	case sc.ForecasterScore >= 45:
-		base = "Roughly fair. You pay about what outcomes turn out to be worth — calibrated, but no clear edge."
+	case !hasMarket:
+		if outcome {
+			base = "A holder, and a good one. You buy and wait, and the outcomes come in above the prices you paid."
+		} else {
+			base = "A holder who overpays. You buy and wait, and the outcomes land below the prices you paid."
+		}
+	case !hasOutcome:
+		if market {
+			base = "Pure trader — you've never held one to settlement, but the prices you sell into beat the ones you bought at."
+		} else {
+			base = "Pure trader, and selling badly — you exit below what you paid to get in."
+		}
+	case outcome && market:
+		base = "The complete article. Right about the world, and early to the price — your edge shows up both in what settles and in what you sell."
+	case outcome && !market:
+		base = "Good calls, poor exits. What you hold resolves in your favour, but you sell your winners too cheaply — the patience is worth more than the trading."
+	case !outcome && market:
+		base = "Sharp tape, wrong world. You find mispricings and the market comes round to you — but the ones you hold to the end don't vindicate you. You trade better than you forecast."
 	default:
-		base = "You overpay. Your positions resolve below the prices you paid — classic longshot overpaying."
+		base = "You overpay. Both what you sell and what you hold come in below the prices you paid — classic longshot overpaying."
 	}
+
 	if sc.ThinSample {
 		base += " (Thin sample — fewer than 30 independent markets, so treat this as for fun, not gospel.)"
 	}

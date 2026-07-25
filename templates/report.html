@@ -83,8 +83,10 @@
   h2.sech{font-weight:500; font-size:1.34rem; margin:.1em 0 .5em; display:flex; align-items:baseline; gap:.4ch;}
 
   /* result hero */
-  .result-grid{display:flex; align-items:flex-start; gap:30px;}
-  .bignum{font-size:6.4rem; line-height:.9; font-weight:500; font-feature-settings:"lnum" 1; letter-spacing:-.02em;}
+  .result-grid{display:flex; align-items:flex-start; gap:30px; flex-wrap:wrap;}
+  .result-grid>div:first-child{flex:0 0 auto;}
+  .result-grid .remark{flex:1 1 300px;}
+  .bignum{font-size:6.4rem; line-height:.9; font-weight:500; font-feature-settings:"lnum" 1; letter-spacing:-.02em; white-space:nowrap;}
   .bignum .den{font-size:1.4rem; color:var(--faint);}
   .bigcap{font-variant:small-caps; letter-spacing:.1em; font-size:.76rem; color:var(--faint); margin-top:6px;}
   .remark{font-size:1.06rem; line-height:1.55; margin:0;}
@@ -102,6 +104,19 @@
   td.figure{font-size:1.05rem;}
   .sub{color:var(--faint); font-size:.82rem;}
   .pos{color:var(--pos)} .neg{color:var(--neg)} .mut{color:var(--faint)}
+
+  /* score decomposition */
+  tr.tier-total td{font-weight:600;}
+  td.tscore{font-size:1.18rem;}
+  .tname{font-style:italic;}
+  .tsub{display:block; font-size:.78rem; color:var(--faint); font-style:italic; margin-top:1px;}
+
+  /* part dividers */
+  .part{margin:54px 0 -14px; text-align:center;}
+  .part .pnum{font-variant:small-caps; letter-spacing:.2em; font-size:.72rem; color:var(--accent);}
+  .part .pq{font-style:italic; font-size:1.16rem; margin:.1em 0 0;}
+  .part .legend{max-width:34em; margin:8px auto 0;}
+  .part hr{border:0; border-top:1px solid var(--rule); margin:16px 0 0;}
 
   /* calibration plot */
   .plot{margin-top:8px;}

@@ -11,6 +11,7 @@ var funcMap = template.FuncMap{
 	"pct":    func(f float64) string { return fmt.Sprintf("%.0f%%", f*100) },
 	"pw":     func(f float64) string { return fmt.Sprintf("%.1f", f*100) }, // 0..1 -> percent for CSS width/left
 	"f4":     func(f float64) string { return fmt.Sprintf("%.4f", f) },
+	"f1":     func(f float64) string { return fmt.Sprintf("%.1f", f) },
 	"signed": func(f float64) string { return fmt.Sprintf("%+.3f", f) },
 	"signclass": func(f float64) string {
 		switch {

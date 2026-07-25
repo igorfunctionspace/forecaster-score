@@ -1,6 +1,6 @@
 {{/* Slick black/silver share card. Styles + capture JS live in arcade.html. */}}
-{{if eq .N 0}}
-  <div class="err">No resolved bets held to the end yet — nothing to score. Come back once some markets settle.{{if gt .SkippedOpen 0}} ({{.SkippedOpen}} still open.){{end}}</div>
+{{if eq .Total.Lots 0}}
+  <div class="err">Nothing has settled or been sold yet — nothing to score. Come back once you've exited something.{{if gt .SkippedOpen 0}} ({{.SkippedOpen}} still open.){{end}}</div>
 {{else}}
 <div class="result">
 
