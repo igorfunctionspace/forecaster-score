@@ -1,0 +1,50 @@
+{{/* Degenerate meme card. Styles + capture JS live in degen.html. */}}
+{{if eq .Total.Lots 0}}
+  <div class="derr">nothing settled, nothing sold ser. nothing to cook. come back when you've exited something.</div>
+{{else}}
+<div class="dresult">
+
+  <div id="degencard" class="dcard">
+    <span class="dsweep"></span>
+
+    <div class="dtop">
+      <span class="dwm">FORECASTER.WTF</span>
+      <span class="daddr">{{short .Wallet}}</span>
+    </div>
+
+    <div class="phero">
+      <div class="pemoji">{{personaEmoji .Persona}}</div>
+      <div class="pname">{{personaName .Persona}}</div>
+    </div>
+
+    <div class="dscorerow">
+      <div class="dscore"><span class="dnum" data-score="{{.ForecasterScore}}">{{.ForecasterScore}}</span><span class="dden">/100</span></div>
+      <div class="dtier">{{memeTier .ForecasterScore}}</div>
+    </div>
+
+    <div class="dstats">
+      <div><b>{{pct .Accuracy}}</b><i>hit rate</i></div>
+      <div><b class="{{signclass .Edge}}">{{signed .Edge}}</b><i>edge</i></div>
+      <div><b>{{pct .Trading.SoldFraction}}</b><i>paper hands</i></div>
+      <div><b>{{.N}}</b><i>bets</i></div>
+    </div>
+
+    <div class="roast">
+      {{if .BadBeat}}<div class="rline dumb"><span class="rlab">🤡 dumbest trade</span><span class="rval">{{.BadBeat.Title}} — paid {{cents .BadBeat.AvgPrice}} and lost. ngmi.</span></div>{{end}}
+      {{if .BestCall}}<div class="rline cook"><span class="rlab">🔥 biggest cook</span><span class="rval">{{.BestCall.Title}} — {{signed .BestCall.Edge}} edge</span></div>{{end}}
+    </div>
+
+    <div class="dfoot">
+      <span>forecaster.wtf</span>
+      <span>scored by <b>@justigor</b></span>
+    </div>
+  </div>
+
+  <div class="dactions">
+    <button class="dbtn primary" onclick="copyDegen()">⧉ copy &amp; flex</button>
+    <button class="dbtn" onclick="dlDegen()">↓ png</button>
+    <a class="dbtn" href="/report?wallet={{.Wallet}}">nerd stats →</a>
+  </div>
+  <a class="dreplay" href="/degen">↺ score another degen</a>
+</div>
+{{end}}

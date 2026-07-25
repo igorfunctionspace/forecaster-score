@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>forecaster.wtf — are you cooking or are you the exit liquidity?</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Archivo:wght@600;800;900&family=Spline+Sans+Mono:wght@400;700&display=swap" rel="stylesheet">
+
+<script src="https://unpkg.com/htmx.org@1.9.12"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.13/dist/html-to-image.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+
+<style>
+  :root{
+    --bg:#070a08; --panel:#0c110d; --txt:#eafff2; --dim:#7fa890;
+    --green:#19f9a3; --red:#ff5470; --gold:#ffd23f; --line:rgba(25,249,163,.18);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%}
+  body{background:var(--bg);color:var(--txt);overflow-x:hidden;
+    font-family:"Archivo",system-ui,sans-serif;line-height:1.5;-webkit-font-smoothing:antialiased;
+    background-image:radial-gradient(90% 60% at 50% -15%,rgba(25,249,163,.13),transparent 60%);}
+  .mono{font-family:"Spline Sans Mono",monospace}
+  .wrap{position:relative;z-index:1;max-width:640px;margin:0 auto;padding:7vh 20px 80px;text-align:center}
+
+  .kick{font-family:"Spline Sans Mono",monospace;font-size:.72rem;letter-spacing:.34em;color:var(--green);text-transform:uppercase}
+  h1.hl{font-family:"Bungee",sans-serif;font-size:clamp(2.1rem,7vw,3.4rem);line-height:1.02;margin:16px 0 12px;
+    color:var(--green);text-shadow:0 0 26px rgba(25,249,163,.45)}
+  .tag{color:var(--dim);font-size:1rem;max-width:30em;margin:0 auto 28px}
+
+  form.play{display:flex;gap:10px;max-width:520px;margin:0 auto}
+  form.play input{flex:1;min-width:0;background:#0a0f0c;border:1.5px solid var(--line);border-radius:12px;color:var(--txt);
+    font-family:"Spline Sans Mono",monospace;font-size:.92rem;padding:15px 16px;outline:none;transition:.16s}
+  form.play input:focus{border-color:var(--green);box-shadow:0 0 0 4px rgba(25,249,163,.15)}
+  form.play input::placeholder{color:#4d6657}
+  form.play button{border:0;border-radius:12px;padding:0 26px;cursor:pointer;color:#04140c;font-weight:900;
+    font-family:"Archivo",sans-serif;letter-spacing:.04em;font-size:.92rem;text-transform:uppercase;
+    background:var(--green);transition:.16s}
+  form.play button:hover{box-shadow:0 0 32px rgba(25,249,163,.6);transform:translateY(-1px)}
+  .micro{color:#4d6657;font-family:"Spline Sans Mono",monospace;font-size:.72rem;letter-spacing:.08em;margin-top:14px}
+  .htmx-indicator{display:none;margin-top:28px;color:var(--green);font-family:"Spline Sans Mono",monospace;font-size:.8rem;letter-spacing:.2em;text-transform:uppercase}
+  .htmx-request .htmx-indicator{display:block;animation:bl 1s steps(2) infinite}@keyframes bl{50%{opacity:.35}}
+  .htmx-request form.play button{opacity:.5;pointer-events:none}
+  .swap{margin-top:20px;font-family:"Spline Sans Mono",monospace;font-size:.74rem}
+  .swap a{color:var(--dim);text-decoration:none;border-bottom:1px dotted var(--dim)}.swap a:hover{color:var(--txt)}
+
+  /* ───── degen card ───── */
+  #arena{margin-top:26px}
+  .dresult{animation:pop .4s cubic-bezier(.2,.8,.2,1) both}@keyframes pop{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+  .dcard{position:relative;text-align:left;border-radius:20px;padding:24px 24px 18px;overflow:hidden;
+    background:radial-gradient(120% 90% at 50% -10%,rgba(25,249,163,.12),transparent 55%),linear-gradient(180deg,#0c130e,#070a08);
+    border:2px solid rgba(25,249,163,.5);box-shadow:0 0 50px -18px rgba(25,249,163,.55),inset 0 1px 0 rgba(255,255,255,.05)}
+  .dcard .dsweep{position:absolute;inset:0;z-index:2;pointer-events:none;
+    background:linear-gradient(105deg,transparent 38%,rgba(25,249,163,.14) 50%,transparent 62%);
+    transform:translateX(-120%);animation:sw 1.1s .2s cubic-bezier(.4,0,.2,1) both}@keyframes sw{to{transform:translateX(120%)}}
+  .dcard.shooting .dsweep{display:none}
+
+  .dtop{display:flex;justify-content:space-between;align-items:center;position:relative;z-index:3;
+    font-family:"Spline Sans Mono",monospace;font-size:.7rem;letter-spacing:.2em;text-transform:uppercase}
+  .dwm{color:var(--green);font-weight:700} .daddr{color:var(--dim);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+
+  .phero{text-align:center;position:relative;z-index:3;margin:8px 0 4px}
+  .pemoji{font-size:4.6rem;line-height:1;filter:drop-shadow(0 0 18px rgba(25,249,163,.5))}
+  .pname{font-family:"Bungee",sans-serif;font-size:clamp(1.5rem,6vw,2.2rem);color:var(--green);
+    text-shadow:0 0 22px rgba(25,249,163,.5);margin-top:6px;letter-spacing:.01em}
+
+  .dscorerow{display:flex;align-items:center;justify-content:center;gap:14px;position:relative;z-index:3;margin:12px 0 4px}
+  .dscore{display:flex;align-items:baseline;gap:5px}
+  .dnum{font-family:"Archivo",sans-serif;font-weight:900;font-size:3.2rem;line-height:1;color:var(--txt)}
+  .dden{font-family:"Spline Sans Mono",monospace;color:var(--dim);font-size:.85rem}
+  .dtier{font-family:"Bungee",sans-serif;font-size:1rem;color:var(--gold);text-shadow:0 0 18px rgba(255,210,63,.4)}
+
+  .dstats{display:flex;justify-content:space-between;gap:10px;position:relative;z-index:3;margin:16px 0 4px;
+    padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .dstats>div{display:flex;flex-direction:column;gap:4px;text-align:center;flex:1}
+  .dstats b{font-family:"Spline Sans Mono",monospace;font-weight:700;font-size:1.15rem;color:var(--txt)}
+  .dstats b.neg{color:var(--red)} .dstats b.pos{color:var(--green)}
+  .dstats i{font-family:"Spline Sans Mono",monospace;font-style:normal;font-size:.56rem;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+
+  .roast{position:relative;z-index:3;margin-top:14px;display:grid;gap:9px}
+  .rline{border-radius:10px;padding:10px 12px;font-size:.9rem;line-height:1.35}
+  .rline .rlab{display:block;font-family:"Spline Sans Mono",monospace;font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;margin-bottom:3px}
+  .rline.dumb{background:rgba(255,84,112,.1);border:1px solid rgba(255,84,112,.3)} .rline.dumb .rlab{color:var(--red)}
+  .rline.cook{background:rgba(25,249,163,.08);border:1px solid rgba(25,249,163,.25)} .rline.cook .rlab{color:var(--green)}
+  .rval{color:#cfeede}
+
+  .dfoot{display:flex;justify-content:space-between;align-items:center;position:relative;z-index:3;
+    margin-top:16px;padding-top:13px;border-top:1px solid var(--line);
+    font-family:"Spline Sans Mono",monospace;font-size:.66rem;letter-spacing:.1em;color:var(--dim)}
+  .dfoot b{color:var(--green)}
+
+  .dactions{display:flex;gap:9px;justify-content:center;flex-wrap:wrap;margin-top:18px}
+  .dbtn{font-family:"Spline Sans Mono",monospace;font-size:.78rem;color:var(--txt);background:#0a0f0c;
+    border:1px solid var(--line);border-radius:10px;padding:11px 16px;cursor:pointer;text-decoration:none;transition:.16s}
+  .dbtn:hover{border-color:var(--green);color:var(--green)}
+  .dbtn.primary{background:var(--green);color:#04140c;border:0;font-weight:700}
+  .dbtn.primary:hover{box-shadow:0 0 26px -6px var(--green)}
+  .dreplay{display:block;margin-top:14px;color:#4d6657;font-family:"Spline Sans Mono",monospace;font-size:.74rem;text-decoration:none}
+  .dreplay:hover{color:var(--txt)}
+  .derr{background:var(--panel);border:1px solid var(--red);color:#ffc4cf;border-radius:12px;padding:16px;margin-top:24px}
+
+  #toast{position:fixed;left:50%;bottom:34px;translate:-50% 20px;z-index:50;opacity:0;background:#0c130e;border:1px solid var(--green);
+    border-radius:10px;padding:11px 18px;font-family:"Spline Sans Mono",monospace;font-size:.78rem;color:var(--green);transition:.25s;pointer-events:none}
+  #toast.show{opacity:1;translate:-50% 0}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="kick">◆ forecaster.wtf</div>
+    <h1 class="hl">cooking, or exit liquidity?</h1>
+    <p class="tag">paste a Polymarket wallet. find out if it's a gigachad forecaster or your next bag of exit liquidity. then post the L.</p>
+
+    <form class="play" hx-get="/play?mode=degen" hx-target="#arena" hx-swap="innerHTML" hx-indicator="#load">
+      <input type="text" name="wallet" placeholder="0x wallet address" value="{{.Wallet}}" autocomplete="off" spellcheck="false" required>
+      <button type="submit">SEND IT</button>
+    </form>
+    <div class="micro">FREE · NO LOGIN · 100% ON-CHAIN COPE</div>
+    <div id="load" class="htmx-indicator">◆ scanning the chain for Ls</div>
+    <div class="swap"><a href="/">→ switch to clean mode</a></div>
+
+    <div id="arena"></div>
+  </div>
+  <div id="toast"></div>
+
+<script>
+  function ease(k){return 1-Math.pow(1-k,3)}
+  function reveal(root){
+    var n=root.querySelector('.dnum'); if(!n) return;
+    var t=+n.dataset.score||0,d=1100,t0=null;
+    function step(ts){if(!t0)t0=ts;var k=Math.min(1,(ts-t0)/d);n.textContent=Math.round(t*ease(k));if(k<1)requestAnimationFrame(step)}
+    requestAnimationFrame(step);
+    if(window.confetti){var hi=t>=70;
+      setTimeout(function(){window.confetti({particleCount:hi?150:70,spread:hi?100:60,startVelocity:hi?55:40,origin:{y:.4},
+        colors: hi?['#19f9a3','#ffd23f','#eafff2']:['#ff5470','#7fa890']});},650);}
+  }
+  document.body.addEventListener('htmx:afterSwap',function(e){reveal(e.target)});
+  function toast(m){var t=document.getElementById('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove('show')},2200)}
+  async function shot(){var n=document.getElementById('degencard');if(!n||!window.htmlToImage)return null;
+    n.classList.add('shooting');var b=await htmlToImage.toBlob(n,{pixelRatio:2,backgroundColor:'#070a08',cacheBust:true});n.classList.remove('shooting');return b}
+  async function copyDegen(){try{var b=await shot();if(!b){toast('render down');return}await navigator.clipboard.write([new ClipboardItem({'image/png':b})]);toast('✓ copied — go post the L')}catch(e){dlDegen();toast('✓ downloaded')}}
+  async function dlDegen(){var b=await shot();if(!b)return;var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='forecaster-wtf.png';document.body.appendChild(a);a.click();a.remove()}
+</script>
+</body>
+</html>

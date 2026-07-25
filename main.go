@@ -42,8 +42,9 @@ func main() {
 		return
 	}
 
-	http.HandleFunc("/", app.handleArcade)       // gamified score reveal
-	http.HandleFunc("/play", app.handlePlay)     // gamified result fragment (HTMX)
+	http.HandleFunc("/", app.handleArcade)       // sleek score reveal
+	http.HandleFunc("/degen", app.handleDegen)   // degenerate meme mode
+	http.HandleFunc("/play", app.handlePlay)     // result fragment (HTMX) — sleek or degen
 	http.HandleFunc("/report", app.handleReport) // full "statistics paper"
 	http.HandleFunc("/score", app.handleScore)   // paper result fragment (HTMX)
 	log.Printf("forecaster-score listening on %s", *addr)
@@ -108,9 +109,18 @@ func (a *app) handleArcade(w http.ResponseWriter, r *http.Request) {
 	render(w, "arcade.html", struct{ Wallet string }{strings.TrimSpace(r.URL.Query().Get("wallet"))})
 }
 
-// handlePlay returns the gamified score-reveal fragment.
+// handleDegen serves the degenerate meme-mode page.
+func (a *app) handleDegen(w http.ResponseWriter, r *http.Request) {
+	render(w, "degen.html", struct{ Wallet string }{strings.TrimSpace(r.URL.Query().Get("wallet"))})
+}
+
+// handlePlay returns the result fragment — sleek card, or degen card when ?mode=degen.
 func (a *app) handlePlay(w http.ResponseWriter, r *http.Request) {
-	a.fragment(w, r, "play.html")
+	tmpl := "play.html"
+	if r.URL.Query().Get("mode") == "degen" {
+		tmpl = "degencard.html"
+	}
+	a.fragment(w, r, tmpl)
 }
 
 // handleScore returns the statistics-paper result fragment.

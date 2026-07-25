@@ -65,6 +65,71 @@ var funcMap = template.FuncMap{
 			return "WHY ARE YOU DOING THIS?"
 		}
 	},
+	// ── degen meme mode (placeholders, to wordsmith) ──
+	"memeTier": func(s int) string {
+		switch {
+		case s >= 85:
+			return "GIGACHAD"
+		case s >= 70:
+			return "CHAD"
+		case s >= 55:
+			return "COOKING"
+		case s >= 45:
+			return "NPC"
+		case s >= 30:
+			return "SMALL PP"
+		case s >= 16:
+			return "EXIT LIQUIDITY"
+		case s >= 1:
+			return "LIQUIDATED"
+		default:
+			return "WHY ARE YOU DOING THIS"
+		}
+	},
+	"personaEmoji": func(p string) string {
+		switch p {
+		case "Market Maker":
+			return "🏦"
+		case "Arbitrageur":
+			return "🐀"
+		case "Whale":
+			return "🐳"
+		case "Longshot Merchant":
+			return "🎰"
+		case "Favourite Masher":
+			return "🧊"
+		case "Paper Hands":
+			return "🧻"
+		case "Diamond Hands":
+			return "💎"
+		case "Tourist":
+			return "🧭"
+		default:
+			return "🎲"
+		}
+	},
+	"personaName": func(p string) string {
+		switch p {
+		case "Market Maker":
+			return "THE HOUSE"
+		case "Arbitrageur":
+			return "RISK-FREE RAT"
+		case "Whale":
+			return "WHALE"
+		case "Longshot Merchant":
+			return "SCRATCHCARD DEGEN"
+		case "Favourite Masher":
+			return "CHALK EATER"
+		case "Paper Hands":
+			return "PAPER HANDS"
+		case "Diamond Hands":
+			return "DIAMOND HANDS"
+		case "Tourist":
+			return "NORMIE"
+		default:
+			return "DEGEN"
+		}
+	},
 	"sharesfmt": func(f float64) string {
 		if f >= 1000 {
 			return fmt.Sprintf("%.1fk", f/1000)
